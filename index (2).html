@@ -1,0 +1,1343 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vui Học Chính Tả Lớp 2 - Trò Chơi Nghiêng Đầu</title>
+    <!-- Tải Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tải Google Fonts: Quicksand & Nunito thân thiện với trẻ em -->
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&family=Quicksand:wght@600;700&display=swap" rel="stylesheet">
+    <!-- Tải Font Awesome cho các biểu tượng -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Tải MediaPipe Face Mesh để nhận diện khuôn mặt cục bộ -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+    <!-- Tải Canvas Confetti cho hiệu ứng chúc mừng -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Nunito', sans-serif;
+            background: linear-gradient(135deg, #e0f2fe 0%, #fef9c3 50%, #dcfce7 100%);
+            user-select: none;
+            overflow-x: hidden;
+        }
+
+        /* Hiệu ứng nút bấm nổi 3D hoạt hình */
+        .btn-3d {
+            transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 6px 0 rgba(0, 0, 0, 0.2);
+        }
+        .btn-3d:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.2);
+        }
+
+        /* Lật ngang video webcam (Mirror) để học sinh không bị ngược trái/phải */
+        .mirror-video {
+            transform: scaleX(-1);
+        }
+
+        /* Hiệu ứng rung nhẹ khi chọn sai */
+        @keyframes gentleShake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-8px); }
+            50% { transform: translateX(8px); }
+            75% { transform: translateX(-8px); }
+        }
+        .animate-shake {
+            animation: gentleShake 0.4s ease-in-out;
+        }
+
+        /* Hiệu ứng phóng to nhẹ khi chọn đúng */
+        @keyframes popSuccess {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.08); }
+            100% { transform: scale(1); }
+        }
+        .animate-pop {
+            animation: popSuccess 0.5s ease-out;
+        }
+
+        /* Hiệu ứng nảy lên và mờ dần cho thông báo biểu tượng Đúng/Sai giữa màn hình */
+        @keyframes feedbackBurst {
+            0% { transform: translate(-50%, -50%) scale(0.3); opacity: 0; }
+            40% { transform: translate(-50%, -60%) scale(1.15); opacity: 1; }
+            80% { transform: translate(-50%, -65%) scale(1); opacity: 1; }
+            100% { transform: translate(-50%, -75%) scale(0.9); opacity: 0; }
+        }
+        .animate-feedback-burst {
+            animation: feedbackBurst 1.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        /* Thanh tiến trình giữ tư thế nghiêng đầu */
+        .hold-progress-bar {
+            transition: width 0.05s linear;
+        }
+
+        /* Khung tỉ lệ chuẩn 16:9 cho màn hình TV/Máy chiếu */
+        .aspect-16-9-container {
+            max-width: 1440px;
+            margin: 0 auto;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Tùy chỉnh thanh cuộn cho bảng giáo viên */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #94a3b8;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+    </style>
+</head>
+<body class="text-slate-800">
+
+    <!-- Thông báo Toast (Thay thế alert) -->
+    <div id="toast-container" class="fixed top-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Lớp phủ hiệu ứng hình ảnh sinh động khi trả lời Đúng / Sai -->
+    <div id="visual-feedback-overlay" class="hidden fixed top-1/2 left-1/2 z-50 pointer-events-none flex flex-col items-center justify-center text-center">
+        <div id="visual-feedback-icon" class="text-7xl sm:text-9xl drop-shadow-2xl mb-2">🌟</div>
+        <div id="visual-feedback-badge" class="px-6 py-2 rounded-full text-xl sm:text-3xl font-black text-white shadow-xl border-4 border-white whitespace-nowrap">
+            CHÍNH XÁC!
+        </div>
+    </div>
+
+    <!-- Container chính -->
+    <div class="aspect-16-9-container p-3 sm:p-5">
+        
+        <!-- THANH ĐIỀU HƯỚNG TRÊN CÙNG (HEADER) -->
+        <header class="bg-white/90 backdrop-blur-md rounded-3xl p-3 sm:px-6 shadow-lg border-4 border-sky-300 flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div class="flex items-center gap-3 cursor-pointer" onclick="goHome()">
+                <div class="w-12 h-12 bg-gradient-to-tr from-amber-400 to-orange-500 rounded-2xl flex items-center justify-center text-white text-2xl shadow-md">
+                    <i class="fa-solid fa-graduation-cap"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl sm:text-2xl font-black text-sky-700 tracking-tight">VUI HỌC CHÍNH TẢ LỚP 2</h1>
+                    <p class="text-xs sm:text-sm font-bold text-amber-600">Chuyên đề: Phân biệt âm đầu r / d / gi</p>
+                </div>
+            </div>
+
+            <!-- Thông tin điểm số & Câu hỏi (Chỉ hiện khi đang chơi) -->
+            <div id="game-hud" class="hidden flex items-center gap-4 sm:gap-6 bg-sky-50 px-5 py-2 rounded-2xl border-2 border-sky-200">
+                <div class="text-center">
+                    <span class="text-xs font-bold text-slate-500 block uppercase">Chuyên đề</span>
+                    <span id="hud-topic" class="text-sm sm:text-base font-extrabold text-indigo-600">r / d / gi</span>
+                </div>
+                <div class="h-8 w-0.5 bg-sky-200"></div>
+                <div class="text-center">
+                    <span class="text-xs font-bold text-slate-500 block uppercase">Câu hỏi</span>
+                    <span id="hud-progress" class="text-lg sm:text-xl font-black text-sky-600">1 / 10</span>
+                </div>
+                <div class="h-8 w-0.5 bg-sky-200"></div>
+                <div class="text-center">
+                    <span class="text-xs font-bold text-slate-500 block uppercase">Điểm số</span>
+                    <span id="hud-score" class="text-lg sm:text-xl font-black text-emerald-600 flex items-center gap-1">
+                        <i class="fa-solid fa-star text-amber-400"></i> <span id="score-val">0</span>
+                    </span>
+                </div>
+            </div>
+
+            <!-- Các nút tiện ích nhanh -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <button id="btn-sound" onclick="toggleSound()" class="btn-3d bg-amber-400 hover:bg-amber-500 text-amber-950 font-extrabold px-3 py-2 sm:px-4 sm:py-2.5 rounded-2xl flex items-center gap-2 text-sm sm:text-base" title="Bật/Tắt âm thanh">
+                    <i id="sound-icon" class="fa-solid fa-volume-high"></i>
+                    <span class="hidden md:inline" id="sound-text">Âm thanh: Bật</span>
+                </button>
+                <button onclick="openModal('modal-guide')" class="btn-3d bg-sky-400 hover:bg-sky-500 text-white font-extrabold px-3 py-2 sm:px-4 sm:py-2.5 rounded-2xl flex items-center gap-2 text-sm sm:text-base">
+                    <i class="fa-solid fa-circle-question"></i>
+                    <span class="hidden sm:inline">Hướng dẫn</span>
+                </button>
+                <button onclick="openTeacherModal()" class="btn-3d bg-purple-500 hover:bg-purple-600 text-white font-extrabold px-3 py-2 sm:px-4 sm:py-2.5 rounded-2xl flex items-center gap-2 text-sm sm:text-base">
+                    <i class="fa-solid fa-chalkboard-user"></i>
+                    <span class="hidden sm:inline">Giáo viên</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- KHU VỰC NỘI DUNG CHÍNH (CHUYỂN ĐỔI CÁC MÀN HÌNH) -->
+        <main class="flex-1 flex flex-col justify-center">
+
+            <!-- ========================================== -->
+            <!-- MÀN HÌNH 1: TRANG CHỦ (HOME SCREEN)        -->
+            <!-- ========================================== -->
+            <section id="screen-home" class="bg-white/95 rounded-3xl p-6 sm:p-10 shadow-xl border-4 border-amber-300 flex flex-col items-center text-center my-auto">
+                <div class="inline-block bg-amber-100 text-amber-800 font-extrabold px-4 py-1.5 rounded-full text-sm sm:text-base mb-4 border-2 border-amber-300">
+                    🌟 Chương trình GDPT 2018 - Môn Tiếng Việt Lớp 2 🌟
+                </div>
+                
+                <h2 class="text-3xl sm:text-5xl font-black text-sky-600 mb-3 leading-tight">
+                    THỬ THÁCH NGHIÊNG ĐẦU<br>
+                    <span class="text-orange-500">PHÂN BIỆT R / D / GI</span>
+                </h2>
+                
+                <p class="text-slate-600 text-base sm:text-xl font-bold max-w-2xl mb-6">
+                    Em hãy nghiêng đầu sang <span class="text-rose-500 font-black">TRÁI</span> hoặc <span class="text-emerald-600 font-black">PHẢI</span> trước camera để chọn đáp án đúng nhé!
+                </p>
+
+                <!-- Thẻ thông tin chuyên đề duy nhất -->
+                <div class="bg-purple-50 border-4 border-purple-300 rounded-3xl px-8 py-4 mb-8 flex items-center gap-4 shadow-sm">
+                    <div class="w-14 h-14 bg-purple-600 text-white rounded-2xl flex items-center justify-center text-2xl font-black shadow">
+                        r/d/gi
+                    </div>
+                    <div class="text-left">
+                        <div class="text-lg sm:text-xl font-black text-purple-900">Chuyên đề: Phân biệt r / d / gi</div>
+                        <div class="text-sm sm:text-base font-bold text-purple-600">Ngân hàng hiện có <span id="home-q-count" class="font-black text-orange-600">41</span> câu hỏi luyện tập</div>
+                    </div>
+                </div>
+
+                <!-- Các nút hành động chính -->
+                <div class="flex flex-wrap items-center justify-center gap-4">
+                    <button onclick="startCameraSetup()" class="btn-3d bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-600 hover:to-green-700 text-white text-xl sm:text-2xl font-black px-8 py-4 rounded-3xl flex items-center gap-3 shadow-emerald-200">
+                        <i class="fa-solid fa-play"></i> BẮT ĐẦU CHƠI NGAY
+                    </button>
+                    <button onclick="openTeacherModal()" class="btn-3d bg-purple-100 hover:bg-purple-200 text-purple-800 border-2 border-purple-300 text-lg sm:text-xl font-black px-6 py-4 rounded-3xl flex items-center gap-2">
+                        <i class="fa-solid fa-plus-circle"></i> THÊM CÂU HỎI MỚI
+                    </button>
+                </div>
+            </section>
+
+            <!-- ========================================== -->
+            <!-- MÀN HÌNH 2: KIỂM TRA CAMERA (SETUP SCREEN) -->
+            <!-- ========================================== -->
+            <section id="screen-camera" class="hidden bg-white/95 rounded-3xl p-6 sm:p-8 shadow-xl border-4 border-sky-400 flex flex-col items-center text-center my-auto max-w-4xl mx-auto w-full">
+                <h2 class="text-2xl sm:text-3xl font-black text-sky-700 mb-2">
+                    <i class="fa-solid fa-camera text-sky-500 mr-2"></i>KIỂM TRA CAMERA & TƯ THẾ
+                </h2>
+                <p class="text-slate-600 font-bold text-base sm:text-lg mb-4">
+                    Em hãy ngồi ngay ngắn vào giữa khung hình và thử nghiêng đầu sang trái, sang phải nhé!
+                </p>
+
+                <!-- Khung hiển thị Webcam thử nghiệm -->
+                <div class="relative w-full max-w-lg aspect-video bg-slate-900 rounded-3xl overflow-hidden border-4 border-sky-300 shadow-inner mb-5 flex items-center justify-center">
+                    <video id="setup-video" class="w-full h-full object-cover mirror-video" autoplay playsinline muted></video>
+                    <canvas id="setup-canvas" class="absolute inset-0 w-full h-full pointer-events-none mirror-video"></canvas>
+                    
+                    <!-- Hướng dẫn trực quan trên camera -->
+                    <div id="setup-status-badge" class="absolute top-3 left-1/2 -translate-x-1/2 bg-black/70 text-white px-4 py-1.5 rounded-full text-sm font-bold flex items-center gap-2 whitespace-nowrap">
+                        <i class="fa-solid fa-spinner fa-spin text-amber-400"></i> Đang khởi động camera...
+                    </div>
+
+                    <!-- Chỉ báo hướng nghiêng thử nghiệm -->
+                    <div id="setup-tilt-indicator" class="absolute bottom-3 left-1/2 -translate-x-1/2 bg-sky-500/90 text-white px-5 py-2 rounded-2xl text-base font-black shadow-lg">
+                        Trạng thái: Đang tìm khuôn mặt...
+                    </div>
+                </div>
+
+                <!-- Lưu ý bảo mật sư phạm -->
+                <div class="bg-emerald-50 border-2 border-emerald-200 rounded-2xl p-3 mb-6 max-w-lg text-xs sm:text-sm text-emerald-800 font-bold flex items-center gap-2">
+                    <i class="fa-solid fa-shield-halved text-emerald-600 text-lg"></i>
+                    <span>An toàn & Bảo mật: Hình ảnh camera chỉ xử lý trực tiếp trên máy tính này, tuyệt đối không lưu trữ hay gửi đi đâu.</span>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-center gap-4">
+                    <button onclick="goHome()" class="btn-3d bg-slate-200 hover:bg-slate-300 text-slate-700 font-extrabold px-6 py-3 rounded-2xl text-base sm:text-lg">
+                        <i class="fa-solid fa-arrow-left mr-2"></i>Quay lại
+                    </button>
+                    <button id="btn-enter-game" onclick="startGame()" class="btn-3d bg-emerald-500 hover:bg-emerald-600 text-white font-black px-8 py-3 rounded-2xl text-lg sm:text-xl flex items-center gap-2">
+                        <i class="fa-solid fa-check-circle"></i> SẴN SÀNG VÀO CHƠI!
+                    </button>
+                    <button onclick="startGameWithoutCamera()" class="btn-3d bg-amber-100 hover:bg-amber-200 text-amber-800 font-bold px-5 py-3 rounded-2xl text-sm sm:text-base border-2 border-amber-300" title="Dùng chuột hoặc phím mũi tên nếu máy không có camera">
+                        <i class="fa-solid fa-keyboard mr-1"></i> Chơi không cần Camera
+                    </button>
+                </div>
+            </section>
+
+            <!-- ========================================== -->
+            <!-- MÀN HÌNH 3: CHƠI TRÒ CHƠI (GAME SCREEN)    -->
+            <!-- ========================================== -->
+            <section id="screen-game" class="hidden flex-1 flex flex-col justify-between gap-3">
+                
+                <!-- Khu vực hiển thị Câu hỏi -->
+                <div class="bg-white rounded-3xl p-4 sm:p-6 shadow-lg border-4 border-indigo-300 text-center relative">
+                    <span class="inline-block bg-indigo-100 text-indigo-700 font-extrabold px-4 py-1 rounded-full text-xs sm:text-sm mb-2">
+                        Em hãy chọn chữ viết đúng chính tả:
+                    </span>
+                    <div id="question-text" class="text-3xl sm:text-5xl md:text-6xl font-black text-slate-800 tracking-wide my-1">
+                        ...o ...ê
+                    </div>
+                    <!-- Thông báo phản hồi & Đáp án hoàn chỉnh -->
+                    <div id="feedback-banner" class="mt-2 min-h-[36px] flex items-center justify-center">
+                        <span id="feedback-text" class="text-base sm:text-xl font-extrabold text-sky-600">
+                            Nghiêng đầu sang TRÁI hoặc PHẢI để chọn đáp án!
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Khu vực trung tâm: Luôn xếp 3 cột ngang (Đáp án TRÁI - WEBCAM GIỮA - Đáp án PHẢI) -->
+                <div class="grid grid-cols-12 gap-2 sm:gap-4 items-stretch my-auto">
+                    
+                    <!-- ĐÁP ÁN BÊN TRÁI (4 cột) -->
+                    <div id="card-left" onclick="handleManualSelect('left')" class="col-span-4 cursor-pointer bg-white hover:bg-rose-50 rounded-2xl sm:rounded-3xl p-3 sm:p-6 shadow-xl border-4 border-rose-400 flex flex-col items-center justify-center text-center transition-all relative overflow-hidden min-h-[160px] sm:min-h-[240px]">
+                        <div class="absolute top-2 left-2 sm:top-3 sm:left-3 bg-rose-500 text-white font-black px-2 py-0.5 sm:px-3 sm:py-1 rounded-xl text-[10px] sm:text-sm flex items-center gap-1 shadow">
+                            <i class="fa-solid fa-arrow-left"></i> <span class="hidden sm:inline">NGHIÊNG</span> TRÁI
+                        </div>
+                        <span id="option-left-text" class="text-xl sm:text-4xl md:text-5xl font-black text-rose-600 mt-5 sm:mt-4 break-words">
+                            no nê
+                        </span>
+                        <!-- Thanh tiến trình giữ đầu bên trái -->
+                        <div class="w-full bg-rose-100 h-2.5 sm:h-3 rounded-full mt-4 sm:mt-5 overflow-hidden">
+                            <div id="progress-left" class="hold-progress-bar bg-rose-500 h-full w-0"></div>
+                        </div>
+                    </div>
+
+                    <!-- KHUNG WEBCAM Ở GIỮA (4 cột) -->
+                    <div class="col-span-4 flex flex-col items-center justify-center">
+                        <div id="webcam-box" class="relative w-full h-full min-h-[160px] sm:min-h-[240px] aspect-video bg-slate-900 rounded-2xl sm:rounded-3xl overflow-hidden border-4 border-sky-400 shadow-xl">
+                            <video id="game-video" class="w-full h-full object-cover mirror-video" autoplay playsinline muted></video>
+                            <canvas id="game-canvas" class="absolute inset-0 w-full h-full pointer-events-none mirror-video"></canvas>
+                            
+                            <!-- Cảnh báo đưa đầu về giữa -->
+                            <div id="center-warning" class="hidden absolute inset-0 bg-amber-500/85 backdrop-blur-sm flex flex-col items-center justify-center text-white p-2 sm:p-4 text-center">
+                                <i class="fa-solid fa-arrows-left-right-to-line text-2xl sm:text-4xl mb-1 sm:mb-2 animate-bounce"></i>
+                                <p class="text-xs sm:text-lg font-black">Đưa đầu về thẳng giữa nhé!</p>
+                            </div>
+
+                            <!-- Chế độ không camera -->
+                            <div id="no-cam-placeholder" class="hidden absolute inset-0 bg-sky-100 flex flex-col items-center justify-center text-sky-800 p-2 sm:p-4 text-center">
+                                <i class="fa-solid fa-computer-mouse text-2xl sm:text-4xl mb-1 sm:mb-2 text-sky-500"></i>
+                                <p class="font-extrabold text-xs sm:text-base">Dùng Chuột hoặc Phím ⬅️ ➡️</p>
+                            </div>
+
+                            <!-- Thanh đo góc nghiêng trực quan -->
+                            <div class="absolute bottom-2 left-1/2 -translate-x-1/2 bg-black/65 px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full text-white text-[10px] sm:text-xs font-bold whitespace-nowrap">
+                                <span id="head-state-label">Đang nhận diện...</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ĐÁP ÁN BÊN PHẢI (4 cột) -->
+                    <div id="card-right" onclick="handleManualSelect('right')" class="col-span-4 cursor-pointer bg-white hover:bg-emerald-50 rounded-2xl sm:rounded-3xl p-3 sm:p-6 shadow-xl border-4 border-emerald-400 flex flex-col items-center justify-center text-center transition-all relative overflow-hidden min-h-[160px] sm:min-h-[240px]">
+                        <div class="absolute top-2 right-2 sm:top-3 sm:right-3 bg-emerald-500 text-white font-black px-2 py-0.5 sm:px-3 sm:py-1 rounded-xl text-[10px] sm:text-sm flex items-center gap-1 shadow">
+                            <span class="hidden sm:inline">NGHIÊNG</span> PHẢI <i class="fa-solid fa-arrow-right"></i>
+                        </div>
+                        <span id="option-right-text" class="text-xl sm:text-4xl md:text-5xl font-black text-emerald-600 mt-5 sm:mt-4 break-words">
+                            lo lê
+                        </span>
+                        <!-- Thanh tiến trình giữ đầu bên phải -->
+                        <div class="w-full bg-emerald-100 h-2.5 sm:h-3 rounded-full mt-4 sm:mt-5 overflow-hidden">
+                            <div id="progress-right" class="hold-progress-bar bg-emerald-500 h-full w-0"></div>
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- Thanh điều khiển phía dưới -->
+                <div class="bg-white/90 rounded-2xl p-3 shadow-md border-2 border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <button onclick="goHome()" class="btn-3d bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold px-4 py-2 rounded-xl text-sm">
+                            <i class="fa-solid fa-house mr-1"></i> Trang chủ
+                        </button>
+                        <button onclick="restartCurrentGame()" class="btn-3d bg-amber-400 hover:bg-amber-500 text-amber-950 font-bold px-4 py-2 rounded-xl text-sm">
+                            <i class="fa-solid fa-rotate-right mr-1"></i> Chơi lại
+                        </button>
+                    </div>
+                    <div class="text-xs sm:text-sm font-bold text-slate-500 hidden sm:block">
+                        💡 Mẹo: Có thể bấm phím mũi tên <kbd class="bg-slate-200 px-2 py-0.5 rounded">⬅️</kbd> <kbd class="bg-slate-200 px-2 py-0.5 rounded">➡️</kbd> hoặc nhấp chuột vào đáp án
+                    </div>
+                    <button id="btn-next-question" onclick="nextQuestion()" class="hidden btn-3d bg-sky-500 hover:bg-sky-600 text-white font-black px-5 py-2 rounded-xl text-sm sm:text-base">
+                        Câu tiếp theo <i class="fa-solid fa-forward ml-1"></i>
+                    </button>
+                </div>
+            </section>
+
+            <!-- ========================================== -->
+            <!-- MÀN HÌNH 4: KẾT QUẢ (RESULT SCREEN)        -->
+            <!-- ========================================== -->
+            <section id="screen-result" class="hidden bg-white/95 rounded-3xl p-6 sm:p-8 shadow-xl border-4 border-amber-400 flex flex-col items-center text-center my-auto max-w-4xl mx-auto w-full">
+                <div class="w-20 h-20 bg-amber-400 text-white rounded-full flex items-center justify-center text-4xl shadow-lg mb-3 animate-bounce">
+                    <i class="fa-solid fa-trophy"></i>
+                </div>
+                <h2 class="text-3xl sm:text-4xl font-black text-sky-700 mb-1">HOÀN THÀNH BÀI LUYỆN TẬP!</h2>
+                <p id="result-encouragement" class="text-lg sm:text-xl font-extrabold text-emerald-600 mb-6">
+                    Em giỏi lắm! Hãy tiếp tục phát huy nhé!
+                </p>
+
+                <!-- Thống kê điểm số -->
+                <div class="grid grid-cols-3 gap-3 sm:gap-6 w-full max-w-2xl mb-6">
+                    <div class="bg-amber-50 border-2 border-amber-300 rounded-2xl p-4">
+                        <span class="text-xs sm:text-sm font-bold text-amber-700 block">TỔNG ĐIỂM</span>
+                        <span id="res-score" class="text-2xl sm:text-4xl font-black text-amber-500">100</span>
+                    </div>
+                    <div class="bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-4">
+                        <span class="text-xs sm:text-sm font-bold text-emerald-700 block">CÂU ĐÚNG</span>
+                        <span id="res-correct" class="text-2xl sm:text-4xl font-black text-emerald-600">8</span>
+                    </div>
+                    <div class="bg-rose-50 border-2 border-rose-300 rounded-2xl p-4">
+                        <span class="text-xs sm:text-sm font-bold text-rose-700 block">CẦN ÔN LẠI</span>
+                        <span id="res-wrong" class="text-2xl sm:text-4xl font-black text-rose-500">2</span>
+                    </div>
+                </div>
+
+                <!-- Danh sách câu cần ôn lại (nếu có) -->
+                <div id="review-section" class="w-full max-w-2xl mb-6 text-left hidden">
+                    <h3 class="text-base sm:text-lg font-black text-rose-600 mb-2 flex items-center gap-2">
+                        <i class="fa-solid fa-book-bookmark"></i> Các từ em cần ghi nhớ thêm:
+                    </h3>
+                    <div id="wrong-list" class="bg-rose-50/70 border-2 border-rose-200 rounded-2xl p-4 max-h-48 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <!-- Render các câu sai -->
+                    </div>
+                </div>
+
+                <!-- Nút hành động sau khi kết thúc -->
+                <div class="flex flex-wrap items-center justify-center gap-4">
+                    <button onclick="restartCurrentGame()" class="btn-3d bg-emerald-500 hover:bg-emerald-600 text-white font-black px-6 py-3 rounded-2xl text-lg flex items-center gap-2">
+                        <i class="fa-solid fa-rotate-right"></i> Chơi lại chuyên đề này
+                    </button>
+                    <button id="btn-practice-wrong" onclick="practiceWrongQuestions()" class="hidden btn-3d bg-orange-500 hover:bg-orange-600 text-white font-black px-6 py-3 rounded-2xl text-lg flex items-center gap-2">
+                        <i class="fa-solid fa-dumbbell"></i> Ôn tập lại các câu sai
+                    </button>
+                    <button onclick="goHome()" class="btn-3d bg-sky-500 hover:bg-sky-600 text-white font-black px-6 py-3 rounded-2xl text-lg flex items-center gap-2">
+                        <i class="fa-solid fa-list"></i> Chọn chuyên đề khác
+                    </button>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL HƯỚNG DẪN CÁCH CHƠI                  -->
+    <!-- ========================================== -->
+    <div id="modal-guide" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-8 border-4 border-sky-400 shadow-2xl relative">
+            <button onclick="closeModal('modal-guide')" class="absolute top-4 right-4 w-10 h-10 bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-600 rounded-full font-black text-xl flex items-center justify-center">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+            <h3 class="text-2xl sm:text-3xl font-black text-sky-700 mb-4 flex items-center gap-2">
+                <i class="fa-solid fa-circle-info text-sky-500"></i> HƯỚNG DẪN CÁCH CHƠI
+            </h3>
+            <div class="space-y-4 text-slate-700 font-bold text-sm sm:text-base">
+                <div class="flex items-start gap-3 bg-sky-50 p-3 rounded-2xl">
+                    <span class="bg-sky-500 text-white w-7 h-7 rounded-full flex items-center justify-center shrink-0 font-black">1</span>
+                    <p>Cho phép trình duyệt sử dụng <strong>Camera</strong>. Ngồi ngay ngắn trước màn hình để camera nhận diện khuôn mặt.</p>
+                </div>
+                <div class="flex items-start gap-3 bg-rose-50 p-3 rounded-2xl">
+                    <span class="bg-rose-500 text-white w-7 h-7 rounded-full flex items-center justify-center shrink-0 font-black">2</span>
+                    <p>Đọc cụm từ có chỗ trống trên màn hình. Nghiêng đầu sang <strong>TRÁI</strong> để chọn ô màu đỏ bên trái, hoặc nghiêng sang <strong>PHẢI</strong> để chọn ô màu xanh bên phải.</p>
+                </div>
+                <div class="flex items-start gap-3 bg-amber-50 p-3 rounded-2xl">
+                    <span class="bg-amber-500 text-white w-7 h-7 rounded-full flex items-center justify-center shrink-0 font-black">3</span>
+                    <p><strong>Giữ nguyên tư thế nghiêng đầu khoảng 0.65 giây</strong> cho đến khi thanh màu chạy đầy để xác nhận đáp án.</p>
+                </div>
+                <div class="flex items-start gap-3 bg-emerald-50 p-3 rounded-2xl">
+                    <span class="bg-emerald-500 text-white w-7 h-7 rounded-full flex items-center justify-center shrink-0 font-black">4</span>
+                    <p>Sau khi chọn xong, em hãy <strong>đưa đầu về thẳng giữa</strong> để tiếp tục câu hỏi tiếp theo nhé!</p>
+                </div>
+            </div>
+            <div class="mt-6 text-center">
+                <button onclick="closeModal('modal-guide')" class="btn-3d bg-sky-500 hover:bg-sky-600 text-white font-black px-8 py-3 rounded-2xl text-lg">
+                    EM ĐÃ HIỂU!
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL QUẢN TRỊ DÀNH CHO GIÁO VIÊN          -->
+    <!-- ========================================== -->
+    <div id="modal-teacher" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-5">
+        <div class="bg-white rounded-3xl max-w-5xl w-full max-h-[92vh] flex flex-col border-4 border-purple-400 shadow-2xl overflow-hidden">
+            <!-- Header Modal -->
+            <div class="bg-purple-600 text-white px-6 py-4 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <i class="fa-solid fa-chalkboard-user text-2xl"></i>
+                    <h3 class="text-xl sm:text-2xl font-black">GÓC GIÁO VIÊN - QUẢN LÝ NGÂN HÀNG CÂU HỎI</h3>
+                </div>
+                <button onclick="closeModal('modal-teacher')" class="w-9 h-9 bg-purple-700 hover:bg-rose-500 rounded-full flex items-center justify-center font-bold">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Nội dung quản lý -->
+            <div class="p-4 sm:p-6 overflow-y-auto flex-1 space-y-6">
+                
+                <!-- Form thêm / sửa câu hỏi -->
+                <div class="bg-purple-50 border-2 border-purple-200 rounded-2xl p-4">
+                    <h4 id="form-title" class="text-lg font-black text-purple-800 mb-3">
+                        <i class="fa-solid fa-plus-circle mr-1"></i> Thêm câu hỏi mới
+                    </h4>
+                    <input type="hidden" id="edit-question-id" value="">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-xs font-extrabold text-slate-600 mb-1">Câu hỏi có chỗ trống *</label>
+                            <input type="text" id="input-prompt" placeholder="VD: ...ũ rượi" class="w-full rounded-xl border-2 border-purple-200 p-2.5 font-bold text-slate-700 focus:outline-none focus:border-purple-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-extrabold text-emerald-700 mb-1">Đáp án ĐÚNG *</label>
+                            <input type="text" id="input-correct" placeholder="VD: rũ rượi" class="w-full rounded-xl border-2 border-emerald-300 bg-emerald-50/50 p-2.5 font-bold text-emerald-800 focus:outline-none focus:border-emerald-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-extrabold text-rose-700 mb-1">Đáp án GÂY NHIỄU (Sai) *</label>
+                            <input type="text" id="input-wrong" placeholder="VD: dũ rượi" class="w-full rounded-xl border-2 border-rose-300 bg-rose-50/50 p-2.5 font-bold text-rose-800 focus:outline-none focus:border-rose-500">
+                        </div>
+                    </div>
+                    <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <button onclick="saveQuestion()" class="btn-3d bg-purple-600 hover:bg-purple-700 text-white font-extrabold px-5 py-2 rounded-xl text-sm">
+                                <i class="fa-solid fa-floppy-disk mr-1"></i> Lưu câu hỏi
+                            </button>
+                            <button id="btn-cancel-edit" onclick="resetQuestionForm()" class="hidden bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold px-4 py-2 rounded-xl text-sm">
+                                Hủy sửa
+                            </button>
+                        </div>
+                        <button onclick="resetDefaultBank()" class="text-xs font-bold text-rose-600 hover:underline">
+                            <i class="fa-solid fa-rotate-left mr-1"></i> Khôi phục ngân hàng câu hỏi mặc định
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Danh sách câu hỏi -->
+                <div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <h4 class="text-lg font-black text-slate-700">
+                            Danh sách câu hỏi chuyên đề r / d / gi (<span id="total-q-count">0</span> câu)
+                        </h4>
+                    </div>
+
+                    <div class="border-2 border-slate-200 rounded-2xl overflow-hidden">
+                        <div class="max-h-72 overflow-y-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead class="bg-slate-100 text-slate-600 text-xs uppercase font-black sticky top-0">
+                                    <tr>
+                                        <th class="p-3">STT</th>
+                                        <th class="p-3">Chuyên đề</th>
+                                        <th class="p-3">Câu hỏi</th>
+                                        <th class="p-3 text-emerald-700">Đáp án đúng</th>
+                                        <th class="p-3 text-rose-700">Đáp án nhiễu</th>
+                                        <th class="p-3 text-center">Thao tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="teacher-table-body" class="divide-y divide-slate-200 text-sm font-bold">
+                                    <!-- Render bằng JS -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MÃ NGUỒN JAVASCRIPT XỬ LÝ LOGIC & AI       -->
+    <!-- ========================================== -->
+    <script>
+        /**
+         * 1. CẤU HÌNH CHUYÊN ĐỀ DUY NHẤT: PHÂN BIỆT R / D / GI
+         */
+        const TOPIC_INFO = {
+            id: 'rdgi',
+            name: 'Phân biệt r / d / gi',
+            badge: 'r / d / gi'
+        };
+
+        const DEFAULT_QUESTIONS = [
+            { id: 501, topic: 'rdgi', prompt: '...ũ rượi', correct: 'rũ rượi', wrong: 'dũ rượi' },
+            { id: 502, topic: 'rdgi', prompt: '…ắc rối', correct: 'rắc rối', wrong: 'dắc rối' },
+            { id: 503, topic: 'rdgi', prompt: '…ảm giá', correct: 'giảm giá', wrong: 'dảm giá' },
+            { id: 504, topic: 'rdgi', prompt: 'giáo …ục', correct: 'giáo dục', wrong: 'giáo giục' },
+            { id: 505, topic: 'rdgi', prompt: 'rung …inh', correct: 'rung rinh', wrong: 'rung dinh' },
+            { id: 506, topic: 'rdgi', prompt: 'rùng …ợn', correct: 'rùng rợn', wrong: 'rùng dợn' },
+            { id: 507, topic: 'rdgi', prompt: '…iang sơn', correct: 'giang sơn', wrong: 'dang sơn' },
+            { id: 508, topic: 'rdgi', prompt: 'rau …iếp', correct: 'rau diếp', wrong: 'rau giếp' },
+            { id: 509, topic: 'rdgi', prompt: '…ao kéo', correct: 'dao kéo', wrong: 'giao kéo' },
+            { id: 510, topic: 'rdgi', prompt: '…iao kèo', correct: 'giao kèo', wrong: 'dao kèo' },
+            { id: 511, topic: 'rdgi', prompt: '…iáo mác', correct: 'giáo mác', wrong: 'dáo mác' },
+            { id: 512, topic: 'rdgi', prompt: '...ổ rá', correct: 'rổ rá', wrong: 'dổ rá' },
+            { id: 513, topic: 'rdgi', prompt: '...a đình', correct: 'gia đình', wrong: 'da đình' },
+            { id: 514, topic: 'rdgi', prompt: '...ịu dàng', correct: 'dịu dàng', wrong: 'rịu dàng' },
+            { id: 515, topic: 'rdgi', prompt: '...ực rỡ', correct: 'rực rỡ', wrong: 'giực rỡ' },
+            { id: 516, topic: 'rdgi', prompt: '...úp đỡ', correct: 'giúp đỡ', wrong: 'dúp đỡ' },
+            { id: 517, topic: 'rdgi', prompt: '...ũng cảm', correct: 'dũng cảm', wrong: 'rũng cảm' },
+            { id: 518, topic: 'rdgi', prompt: '...íu rít', correct: 'ríu rít', wrong: 'díu rít' },
+            { id: 519, topic: 'rdgi', prompt: '...ữ gìn', correct: 'giữ gìn', wrong: 'dữ gìn' },
+            { id: 520, topic: 'rdgi', prompt: '...ạy học', correct: 'dạy học', wrong: 'giạy học' },
+            { id: 521, topic: 'rdgi', prompt: '...ộn ràng', correct: 'rộn ràng', wrong: 'dộn ràng' },
+            { id: 522, topic: 'rdgi', prompt: '...ếng nước', correct: 'giếng nước', wrong: 'diếng nước' },
+            { id: 523, topic: 'rdgi', prompt: '...òng sông', correct: 'dòng sông', wrong: 'ròng sông' },
+            { id: 524, topic: 'rdgi', prompt: '...ì rào', correct: 'rì rào', wrong: 'dì rào' },
+            { id: 525, topic: 'rdgi', prompt: '...ấc mơ', correct: 'giấc mơ', wrong: 'dấc mơ' },
+            { id: 526, topic: 'rdgi', prompt: '...ẻo dai', correct: 'dẻo dai', wrong: 'rẻo dai' },
+            { id: 527, topic: 'rdgi', prompt: '...ung rinh', correct: 'rung rinh', wrong: 'dung rinh' },
+            { id: 528, topic: 'rdgi', prompt: '...ản dị', correct: 'giản dị', wrong: 'dản dị' },
+            { id: 529, topic: 'rdgi', prompt: '...ọn dẹp', correct: 'dọn dẹp', wrong: 'rọn dẹp' },
+            { id: 530, topic: 'rdgi', prompt: '...ộng rãi', correct: 'rộng rãi', wrong: 'dộng rãi' },
+            { id: 531, topic: 'rdgi', prompt: '...ấy vở', correct: 'giấy vở', wrong: 'dấy vở' },
+            { id: 532, topic: 'rdgi', prompt: '...ịu êm', correct: 'dịu êm', wrong: 'rịu êm' },
+            { id: 533, topic: 'rdgi', prompt: '...íu rít gọi nhau', correct: 'ríu rít gọi nhau', wrong: 'díu rít gọi nhau' },
+            { id: 534, topic: 'rdgi', prompt: '...ỏ quà', correct: 'giỏ quà', wrong: 'dỏ quà' },
+            { id: 535, topic: 'rdgi', prompt: '...ắt tay em', correct: 'dắt tay em', wrong: 'rắt tay em' },
+            { id: 536, topic: 'rdgi', prompt: '...ửa tay', correct: 'rửa tay', wrong: 'dửa tay' },
+            { id: 537, topic: 'rdgi', prompt: '...ỏi giang', correct: 'giỏi giang', wrong: 'dỏi giang' },
+            { id: 538, topic: 'rdgi', prompt: '...ặn dò', correct: 'dặn dò', wrong: 'rặn dò' },
+            { id: 539, topic: 'rdgi', prompt: '...âu xanh', correct: 'rau xanh', wrong: 'dau xanh' },
+            { id: 540, topic: 'rdgi', prompt: '...ọt nước', correct: 'giọt nước', wrong: 'dọt nước' },
+            { id: 541, topic: 'rdgi', prompt: '...ưới gốc cây', correct: 'dưới gốc cây', wrong: 'rưới gốc cây' }
+        ];
+
+        /**
+         * 2. BIẾN TRẠNG THÁI TOÀN CỤC CỦA ỨNG DỤNG
+         */
+        let questionBank = [];
+        let currentQuizList = [];
+        let currentIndex = 0;
+        let score = 0;
+        let correctCount = 0;
+        let wrongQuestions = [];
+        let currentLeftOption = null;
+        let currentRightOption = null;
+        let currentCorrectSide = null; // 'left' hoặc 'right'
+        let currentScreen = 'home';
+
+        // Biến điều khiển Camera & MediaPipe
+        let faceMesh = null;
+        let videoStream = null;
+        let isCameraActive = false;
+        let animationFrameId = null;
+
+        // Biến nhận diện tư thế nghiêng đầu
+        const TILT_THRESHOLD_DEG = 12; // Ngưỡng góc nghiêng đầu (độ)
+        const HOLD_DURATION_MS = 650;  // Thời gian giữ tư thế để xác nhận (0.65 giây)
+        let currentTiltDirection = 'center'; // 'left', 'right', 'center'
+        let tiltHoldStartTime = null;
+        let isAnswerLocked = false;
+        let requireCenterReset = false;
+
+        // Biến âm thanh Web Audio API (không cần file mp3 bên ngoài)
+        let isSoundEnabled = true;
+        let audioCtx = null;
+
+        /**
+         * 3. HỆ THỐNG ÂM THANH & HIỆU ỨNG PHẢN HỒI
+         */
+        function initAudioContext() {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                if (AudioContext) audioCtx = new AudioContext();
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function toggleSound() {
+            isSoundEnabled = !isSoundEnabled;
+            const icon = document.getElementById('sound-icon');
+            const text = document.getElementById('sound-text');
+            if (isSoundEnabled) {
+                icon.className = 'fa-solid fa-volume-high';
+                if (text) text.innerText = 'Âm thanh: Bật';
+                initAudioContext();
+                playTone(523.25, 'sine', 0.12);
+            } else {
+                icon.className = 'fa-solid fa-volume-xmark';
+                if (text) text.innerText = 'Âm thanh: Tắt';
+            }
+        }
+
+        function playTone(freq, type = 'sine', duration = 0.2, delay = 0) {
+            if (!isSoundEnabled) return;
+            try {
+                initAudioContext();
+                if (!audioCtx) return;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime + delay);
+                gain.gain.setValueAtTime(0.18, audioCtx.currentTime + delay);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + delay + duration);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(audioCtx.currentTime + delay);
+                osc.stop(audioCtx.currentTime + delay + duration);
+            } catch (e) {
+                // Bỏ qua lỗi audio nếu trình duyệt chặn autoplay
+            }
+        }
+
+        function playCorrectSound() {
+            playTone(523.25, 'triangle', 0.15, 0);     // C5
+            playTone(659.25, 'triangle', 0.15, 0.12);  // E5
+            playTone(783.99, 'triangle', 0.25, 0.24);  // G5
+            playTone(1046.5, 'triangle', 0.35, 0.36);  // C6
+        }
+
+        function playWrongSound() {
+            playTone(330, 'sine', 0.2, 0);      // E4
+            playTone(261.63, 'sine', 0.3, 0.18); // C4
+        }
+
+        function showVisualFeedback(isCorrect, text) {
+            const overlay = document.getElementById('visual-feedback-overlay');
+            const iconEl = document.getElementById('visual-feedback-icon');
+            const badgeEl = document.getElementById('visual-feedback-badge');
+
+            const goodIcons = ['🌟', '🏆', '🎉', '👏', '🥳'];
+            const tryIcons = ['💪', '🤔', '🌱', '😊'];
+
+            if (isCorrect) {
+                iconEl.innerText = goodIcons[Math.floor(Math.random() * goodIcons.length)];
+                badgeEl.innerText = text || 'CHÍNH XÁC!';
+                badgeEl.className = 'px-6 py-2 rounded-full text-xl sm:text-3xl font-black text-white shadow-xl border-4 border-white whitespace-nowrap bg-gradient-to-r from-emerald-500 to-green-600';
+            } else {
+                iconEl.innerText = tryIcons[Math.floor(Math.random() * tryIcons.length)];
+                badgeEl.innerText = text || 'EM THỬ LẠI NHÉ!';
+                badgeEl.className = 'px-6 py-2 rounded-full text-xl sm:text-3xl font-black text-white shadow-xl border-4 border-white whitespace-nowrap bg-gradient-to-r from-amber-500 to-orange-500';
+            }
+
+            overlay.classList.remove('hidden', 'animate-feedback-burst');
+            void overlay.offsetWidth; // Trigger reflow để chạy lại animation
+            overlay.classList.add('animate-feedback-burst');
+
+            setTimeout(() => {
+                overlay.classList.add('hidden');
+            }, 1350);
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const bgClass = type === 'error' ? 'bg-rose-500' : (type === 'success' ? 'bg-emerald-500' : 'bg-sky-600');
+            toast.className = `${bgClass} text-white font-bold px-4 py-3 rounded-2xl shadow-lg text-sm sm:text-base flex items-center gap-2 transition-all duration-300`;
+            toast.innerHTML = `<i class="fa-solid ${type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check'}"></i><span>${message}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        /**
+         * 4. QUẢN LÝ DỮ LIỆU CÂU HỎI (LOCALSTORAGE)
+         */
+        function loadQuestionsFromStorage() {
+            try {
+                const saved = localStorage.getItem('tv2_rdgi_questions_v2');
+                if (saved) {
+                    questionBank = JSON.parse(saved);
+                } else {
+                    questionBank = [...DEFAULT_QUESTIONS];
+                    saveQuestionsToStorage();
+                }
+            } catch (e) {
+                questionBank = [...DEFAULT_QUESTIONS];
+            }
+        }
+
+        function saveQuestionsToStorage() {
+            try {
+                localStorage.setItem('tv2_rdgi_questions_v2', JSON.stringify(questionBank));
+            } catch (e) {
+                showToast('Không thể lưu vào bộ nhớ trình duyệt!', 'error');
+            }
+        }
+
+        /**
+         * 5. CẬP NHẬT THÔNG TIN TRANG CHỦ
+         */
+        function updateHomeStats() {
+            const countEl = document.getElementById('home-q-count');
+            if (countEl) countEl.innerText = questionBank.length;
+        }
+
+        /**
+         * 6. ĐIỀU HƯỚNG CÁC MÀN HÌNH
+         */
+        function switchScreen(screenName) {
+            currentScreen = screenName;
+            ['home', 'camera', 'game', 'result'].forEach(s => {
+                document.getElementById(`screen-${s}`).classList.add('hidden');
+            });
+            document.getElementById(`screen-${screenName}`).classList.remove('hidden');
+
+            // Ẩn/hiện HUD điểm số trên header
+            const hud = document.getElementById('game-hud');
+            if (screenName === 'game') {
+                hud.classList.remove('hidden');
+            } else {
+                hud.classList.add('hidden');
+            }
+        }
+
+        function goHome() {
+            stopCamera();
+            switchScreen('home');
+            updateHomeStats();
+        }
+
+        /**
+         * 7. XỬ LÝ WEBCAM & MEDIAPIPE FACE MESH (NHẬN DIỆN NGHIÊNG ĐẦU)
+         */
+        async function initFaceMesh() {
+            if (faceMesh) return;
+            faceMesh = new FaceMesh({
+                locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`
+            });
+            faceMesh.setOptions({
+                maxNumFaces: 1,
+                refineLandmarks: false,
+                minDetectionConfidence: 0.6,
+                minTrackingConfidence: 0.6
+            });
+            faceMesh.onResults(onFaceMeshResults);
+        }
+
+        async function startCameraSetup() {
+            if (questionBank.length === 0) {
+                showToast('Chưa có câu hỏi nào. Giáo viên vui lòng thêm câu hỏi nhé!', 'error');
+                return;
+            }
+
+            switchScreen('camera');
+            const statusBadge = document.getElementById('setup-status-badge');
+            statusBadge.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-amber-400"></i> Đang xin quyền truy cập camera...';
+
+            try {
+                await initFaceMesh();
+                videoStream = await navigator.mediaDevices.getUserMedia({
+                    video: { width: { ideal: 640 }, height: { ideal: 360 }, facingMode: 'user' },
+                    audio: false
+                });
+                const setupVideo = document.getElementById('setup-video');
+                setupVideo.srcObject = videoStream;
+                await setupVideo.play();
+
+                isCameraActive = true;
+                statusBadge.innerHTML = '<i class="fa-solid fa-circle-check text-emerald-400"></i> Camera đã sẵn sàng!';
+                startFaceDetectionLoop();
+            } catch (err) {
+                isCameraActive = false;
+                statusBadge.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-rose-400"></i> Không mở được camera';
+                document.getElementById('setup-tilt-indicator').innerText = 'Thầy/Cô có thể bấm "Chơi không cần Camera" bên dưới';
+                showToast('Không thể truy cập camera. Có thể chơi bằng chuột hoặc bàn phím!', 'error');
+            }
+        }
+
+        function stopCamera() {
+            if (animationFrameId) {
+                cancelAnimationFrame(animationFrameId);
+                animationFrameId = null;
+            }
+            if (videoStream) {
+                videoStream.getTracks().forEach(track => track.stop());
+                videoStream = null;
+            }
+            isCameraActive = false;
+        }
+
+        function startFaceDetectionLoop() {
+            async function detectFrame() {
+                if (!isCameraActive) return;
+                const activeVideo = currentScreen === 'camera'
+                    ? document.getElementById('setup-video')
+                    : (currentScreen === 'game' ? document.getElementById('game-video') : null);
+
+                if (activeVideo && activeVideo.readyState >= 2 && faceMesh) {
+                    try {
+                        await faceMesh.send({ image: activeVideo });
+                    } catch (e) {
+                        // Bỏ qua lỗi frame đơn lẻ
+                    }
+                }
+                animationFrameId = requestAnimationFrame(detectFrame);
+            }
+            detectFrame();
+        }
+
+        function onFaceMeshResults(results) {
+            const activeCanvas = currentScreen === 'camera'
+                ? document.getElementById('setup-canvas')
+                : (currentScreen === 'game' ? document.getElementById('game-canvas') : null);
+
+            if (!activeCanvas) return;
+            const ctx = activeCanvas.getContext('2d');
+            activeCanvas.width = activeCanvas.clientWidth || 640;
+            activeCanvas.height = activeCanvas.clientHeight || 360;
+            ctx.clearRect(0, 0, activeCanvas.width, activeCanvas.height);
+
+            if (!results.multiFaceLandmarks || results.multiFaceLandmarks.length === 0) {
+                updateHeadTiltState('none', 0);
+                return;
+            }
+
+            const landmarks = results.multiFaceLandmarks[0];
+            // Điểm khóe mắt ngoài bên trái (33) và bên phải (263) trên ảnh gốc
+            const leftEye = landmarks[33];
+            const rightEye = landmarks[263];
+
+            // Vẽ 2 điểm định vị mắt để học sinh dễ quan sát
+            ctx.fillStyle = '#38bdf8';
+            [leftEye, rightEye].forEach(pt => {
+                ctx.beginPath();
+                ctx.arc(pt.x * activeCanvas.width, pt.y * activeCanvas.height, 6, 0, 2 * Math.PI);
+                ctx.fill();
+            });
+
+            // Tính góc nghiêng đầu (đã đồng bộ với video mirror scaleX(-1))
+            const dx = (rightEye.x - leftEye.x) * activeCanvas.width;
+            const dy = (rightEye.y - leftEye.y) * activeCanvas.height;
+            const angleDeg = Math.atan2(dy, dx) * (180 / Math.PI);
+
+            let detectedDir = 'center';
+            if (angleDeg > TILT_THRESHOLD_DEG) {
+                detectedDir = 'left';
+            } else if (angleDeg < -TILT_THRESHOLD_DEG) {
+                detectedDir = 'right';
+            }
+
+            updateHeadTiltState(detectedDir, angleDeg);
+        }
+
+        /**
+         * 8. CẬP NHẬT TRẠNG THÁI NGHIÊNG ĐẦU & THANH TIẾN TRÌNH GIỮ TƯ THẾ
+         */
+        function updateHeadTiltState(direction) {
+            if (currentScreen === 'camera') {
+                const indicator = document.getElementById('setup-tilt-indicator');
+                if (direction === 'none') {
+                    indicator.innerText = 'Trạng thái: Chưa thấy khuôn mặt';
+                    indicator.className = 'absolute bottom-3 left-1/2 -translate-x-1/2 bg-slate-700/90 text-white px-5 py-2 rounded-2xl text-base font-black shadow-lg';
+                } else if (direction === 'left') {
+                    indicator.innerText = '⬅️ Em đang nghiêng TRÁI';
+                    indicator.className = 'absolute bottom-3 left-1/2 -translate-x-1/2 bg-rose-500/95 text-white px-5 py-2 rounded-2xl text-base font-black shadow-lg';
+                } else if (direction === 'right') {
+                    indicator.innerText = 'Em đang nghiêng PHẢI ➡️';
+                    indicator.className = 'absolute bottom-3 left-1/2 -translate-x-1/2 bg-emerald-500/95 text-white px-5 py-2 rounded-2xl text-base font-black shadow-lg';
+                } else {
+                    indicator.innerText = '✅ Đầu đang thẳng ở giữa';
+                    indicator.className = 'absolute bottom-3 left-1/2 -translate-x-1/2 bg-sky-500/95 text-white px-5 py-2 rounded-2xl text-base font-black shadow-lg';
+                }
+                return;
+            }
+
+            if (currentScreen !== 'game') return;
+
+            const stateLabel = document.getElementById('head-state-label');
+            const centerWarning = document.getElementById('center-warning');
+            const progLeft = document.getElementById('progress-left');
+            const progRight = document.getElementById('progress-right');
+
+            // Yêu cầu đưa đầu về giữa trước khi nhận diện lượt chọn mới
+            if (requireCenterReset) {
+                if (direction === 'center' || direction === 'none') {
+                    requireCenterReset = false;
+                    centerWarning.classList.add('hidden');
+                } else {
+                    centerWarning.classList.remove('hidden');
+                    progLeft.style.width = '0%';
+                    progRight.style.width = '0%';
+                    return;
+                }
+            }
+
+            if (isAnswerLocked) return;
+
+            if (direction === 'none') {
+                stateLabel.innerText = 'Chưa thấy khuôn mặt';
+                currentTiltDirection = 'center';
+                tiltHoldStartTime = null;
+                progLeft.style.width = '0%';
+                progRight.style.width = '0%';
+                return;
+            }
+
+            if (direction === 'center') {
+                stateLabel.innerText = 'Đầu thẳng giữa';
+                currentTiltDirection = 'center';
+                tiltHoldStartTime = null;
+                progLeft.style.width = '0%';
+                progRight.style.width = '0%';
+                return;
+            }
+
+            // Đang nghiêng trái hoặc phải
+            if (currentTiltDirection !== direction) {
+                currentTiltDirection = direction;
+                tiltHoldStartTime = performance.now();
+            }
+
+            const elapsed = performance.now() - tiltHoldStartTime;
+            const percent = Math.min(100, Math.round((elapsed / HOLD_DURATION_MS) * 100));
+
+            if (direction === 'left') {
+                stateLabel.innerText = `⬅️ Đang giữ TRÁI (${percent}%)`;
+                progLeft.style.width = `${percent}%`;
+                progRight.style.width = '0%';
+            } else if (direction === 'right') {
+                stateLabel.innerText = `Đang giữ PHẢI (${percent}%) ➡️`;
+                progRight.style.width = `${percent}%`;
+                progLeft.style.width = '0%';
+            }
+
+            if (elapsed >= HOLD_DURATION_MS) {
+                progLeft.style.width = '0%';
+                progRight.style.width = '0%';
+                currentTiltDirection = 'center';
+                tiltHoldStartTime = null;
+                requireCenterReset = true;
+                submitAnswer(direction);
+            }
+        }
+
+        /**
+         * 9. ĐIỀU KHIỂN DỰ PHÒNG BẰNG CHUỘT & BÀN PHÍM
+         */
+        function startGameWithoutCamera() {
+            stopCamera();
+            startGame();
+        }
+
+        function handleManualSelect(side) {
+            if (currentScreen !== 'game' || isAnswerLocked) return;
+            submitAnswer(side);
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (currentScreen !== 'game' || isAnswerLocked) return;
+            if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                submitAnswer('left');
+            } else if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                submitAnswer('right');
+            }
+        });
+
+        /**
+         * 10. LOGIC BẮT ĐẦU TRÒ CHƠI, HIỂN THỊ CÂU HỎI & CHẤM ĐIỂM
+         */
+        function shuffleArray(array) {
+            const arr = [...array];
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr;
+        }
+
+        async function startGame(customList = null) {
+            const sourceList = customList || [...questionBank];
+            if (sourceList.length === 0) {
+                showToast('Không có câu hỏi nào để chơi!', 'error');
+                return;
+            }
+
+            // Đảo ngẫu nhiên thứ tự câu hỏi
+            currentQuizList = shuffleArray(sourceList);
+            currentIndex = 0;
+            score = 0;
+            correctCount = 0;
+            wrongQuestions = [];
+
+            switchScreen('game');
+
+            // Gắn luồng camera sang màn hình chơi game nếu đang bật
+            const gameVideo = document.getElementById('game-video');
+            const noCamPlaceholder = document.getElementById('no-cam-placeholder');
+            if (isCameraActive && videoStream) {
+                gameVideo.srcObject = videoStream;
+                await gameVideo.play();
+                noCamPlaceholder.classList.add('hidden');
+            } else {
+                noCamPlaceholder.classList.remove('hidden');
+            }
+
+            // Cập nhật tên chuyên đề trên HUD
+            document.getElementById('hud-topic').innerText = TOPIC_INFO.badge;
+
+            loadCurrentQuestion();
+        }
+
+        function loadCurrentQuestion() {
+            const q = currentQuizList[currentIndex];
+            isAnswerLocked = false;
+            currentTiltDirection = 'center';
+            tiltHoldStartTime = null;
+
+            // Cập nhật HUD
+            document.getElementById('hud-progress').innerText = `${currentIndex + 1} / ${currentQuizList.length}`;
+            document.getElementById('score-val').innerText = score;
+
+            // Hiển thị câu hỏi và reset giao diện 2 thẻ đáp án
+            document.getElementById('question-text').innerText = q.prompt;
+            document.getElementById('feedback-text').innerText = 'Nghiêng đầu sang TRÁI hoặc PHẢI để chọn đáp án!';
+            document.getElementById('feedback-text').className = 'text-base sm:text-xl font-extrabold text-sky-600';
+            document.getElementById('btn-next-question').classList.add('hidden');
+
+            const cardLeft = document.getElementById('card-left');
+            const cardRight = document.getElementById('card-right');
+            cardLeft.className = 'col-span-4 cursor-pointer bg-white hover:bg-rose-50 rounded-2xl sm:rounded-3xl p-3 sm:p-6 shadow-xl border-4 border-rose-400 flex flex-col items-center justify-center text-center transition-all relative overflow-hidden min-h-[160px] sm:min-h-[240px]';
+            cardRight.className = 'col-span-4 cursor-pointer bg-white hover:bg-emerald-50 rounded-2xl sm:rounded-3xl p-3 sm:p-6 shadow-xl border-4 border-emerald-400 flex flex-col items-center justify-center text-center transition-all relative overflow-hidden min-h-[160px] sm:min-h-[240px]';
+            document.getElementById('progress-left').style.width = '0%';
+            document.getElementById('progress-right').style.width = '0%';
+
+            // Đảo ngẫu nhiên vị trí đáp án đúng sang trái hoặc phải
+            if (Math.random() < 0.5) {
+                currentLeftOption = q.correct;
+                currentRightOption = q.wrong;
+                currentCorrectSide = 'left';
+            } else {
+                currentLeftOption = q.wrong;
+                currentRightOption = q.correct;
+                currentCorrectSide = 'right';
+            }
+
+            document.getElementById('option-left-text').innerText = currentLeftOption;
+            document.getElementById('option-right-text').innerText = currentRightOption;
+        }
+
+        function submitAnswer(selectedSide) {
+            if (isAnswerLocked) return;
+            const q = currentQuizList[currentIndex];
+            const isCorrect = (selectedSide === currentCorrectSide);
+
+            const selectedCard = document.getElementById(`card-${selectedSide}`);
+            const otherSide = selectedSide === 'left' ? 'right' : 'left';
+            const otherCard = document.getElementById(`card-${otherSide}`);
+            const feedbackText = document.getElementById('feedback-text');
+
+            if (isCorrect) {
+                isAnswerLocked = true;
+                score += 10;
+                correctCount++;
+                document.getElementById('score-val').innerText = score;
+
+                playCorrectSound();
+                if (typeof confetti === 'function') {
+                    confetti({ particleCount: 70, spread: 70, origin: { y: 0.6 } });
+                }
+
+                const praises = ['Chính xác! Giỏi lắm!', 'Tuyệt vời! Em làm rất tốt!', 'Hoan hô! Đúng rồi!'];
+                const msg = praises[Math.floor(Math.random() * praises.length)];
+                showVisualFeedback(true, msg);
+
+                // Hiển thị lại từ hoàn chỉnh để học sinh ghi nhớ
+                document.getElementById('question-text').innerHTML = `<span class="text-emerald-600">${q.correct}</span>`;
+                feedbackText.innerText = `🎉 ${msg} Đáp án đúng là: "${q.correct}"`;
+                feedbackText.className = 'text-base sm:text-xl font-black text-emerald-600';
+
+                selectedCard.classList.add('animate-pop', 'ring-8', 'ring-emerald-400', 'bg-emerald-50');
+                otherCard.classList.add('opacity-40');
+
+                setTimeout(() => {
+                    nextQuestion();
+                }, 1700);
+            } else {
+                playWrongSound();
+                const encourages = ['Em thử lại nhé!', 'Cố lên, em sắp đúng rồi!', 'Suy nghĩ thêm chút nữa nhé!'];
+                const msg = encourages[Math.floor(Math.random() * encourages.length)];
+                showVisualFeedback(false, msg);
+
+                feedbackText.innerText = `💡 ${msg}`;
+                feedbackText.className = 'text-base sm:text-xl font-black text-orange-600';
+
+                selectedCard.classList.remove('animate-shake');
+                void selectedCard.offsetWidth;
+                selectedCard.classList.add('animate-shake', 'bg-amber-50');
+
+                // Ghi nhận câu học sinh từng làm nhầm để ôn tập cuối bài
+                if (!wrongQuestions.some(item => item.id === q.id)) {
+                    wrongQuestions.push(q);
+                }
+
+                document.getElementById('btn-next-question').classList.remove('hidden');
+            }
+        }
+
+        function nextQuestion() {
+            currentIndex++;
+            if (currentIndex < currentQuizList.length) {
+                loadCurrentQuestion();
+            } else {
+                showResultScreen();
+            }
+        }
+
+        function restartCurrentGame() {
+            startGame([...questionBank]);
+        }
+
+        function practiceWrongQuestions() {
+            if (wrongQuestions.length > 0) {
+                startGame([...wrongQuestions]);
+            }
+        }
+
+        /**
+         * 11. MÀN HÌNH KẾT QUẢ & THỐNG KÊ ÔN TẬP
+         */
+        function showResultScreen() {
+            switchScreen('result');
+            document.getElementById('res-score').innerText = score;
+            document.getElementById('res-correct').innerText = `${correctCount}/${currentQuizList.length}`;
+            document.getElementById('res-wrong').innerText = wrongQuestions.length;
+
+            const encEl = document.getElementById('result-encouragement');
+            if (wrongQuestions.length === 0) {
+                encEl.innerText = '🌟 Xuất sắc! Em đã trả lời đúng tất cả các câu hỏi!';
+                if (typeof confetti === 'function') {
+                    confetti({ particleCount: 120, spread: 90, origin: { y: 0.5 } });
+                }
+            } else {
+                encEl.innerText = '👏 Em đã hoàn thành bài luyện tập! Cùng xem lại các từ cần ghi nhớ nhé!';
+            }
+
+            const reviewSection = document.getElementById('review-section');
+            const wrongListEl = document.getElementById('wrong-list');
+            const btnPracticeWrong = document.getElementById('btn-practice-wrong');
+
+            if (wrongQuestions.length > 0) {
+                reviewSection.classList.remove('hidden');
+                btnPracticeWrong.classList.remove('hidden');
+                wrongListEl.innerHTML = wrongQuestions.map(q => `
+                    <div class="bg-white p-3 rounded-xl border border-rose-200 flex items-center justify-between">
+                        <span class="font-bold text-slate-600">${q.prompt}</span>
+                        <span class="font-black text-emerald-600">➔ ${q.correct}</span>
+                    </div>
+                `).join('');
+            } else {
+                reviewSection.classList.add('hidden');
+                btnPracticeWrong.classList.add('hidden');
+            }
+        }
+
+        /**
+         * 12. QUẢN LÝ MODAL HƯỚNG DẪN & MODAL GIÁO VIÊN
+         */
+        function openModal(modalId) {
+            document.getElementById(modalId).classList.remove('hidden');
+        }
+
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.add('hidden');
+        }
+
+        function openTeacherModal() {
+            resetQuestionForm();
+            renderTeacherTable();
+            openModal('modal-teacher');
+        }
+
+        function renderTeacherTable() {
+            const tbody = document.getElementById('teacher-table-body');
+            document.getElementById('total-q-count').innerText = questionBank.length;
+
+            if (questionBank.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-slate-400">Chưa có câu hỏi nào. Thầy/Cô hãy thêm câu hỏi mới ở khung trên nhé!</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = questionBank.map((q, idx) => `
+                <tr class="hover:bg-purple-50/50 transition-colors">
+                    <td class="p-3 text-slate-500">${idx + 1}</td>
+                    <td class="p-3"><span class="bg-purple-100 text-purple-800 px-2.5 py-1 rounded-lg text-xs font-extrabold">${TOPIC_INFO.badge}</span></td>
+                    <td class="p-3 text-slate-800 font-extrabold">${q.prompt}</td>
+                    <td class="p-3 text-emerald-600 font-black">${q.correct}</td>
+                    <td class="p-3 text-rose-500">${q.wrong}</td>
+                    <td class="p-3 text-center">
+                        <div class="flex items-center justify-center gap-2">
+                            <button onclick="editQuestion(${q.id})" class="bg-amber-100 hover:bg-amber-200 text-amber-800 px-2.5 py-1.5 rounded-lg text-xs" title="Sửa">
+                                <i class="fa-solid fa-pen"></i>
+                            </button>
+                            <button onclick="deleteQuestion(${q.id})" class="bg-rose-100 hover:bg-rose-200 text-rose-700 px-2.5 py-1.5 rounded-lg text-xs" title="Xóa">
+                                <i class="fa-solid fa-trash"></i>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function saveQuestion() {
+            const idStr = document.getElementById('edit-question-id').value;
+            const topic = 'rdgi';
+            const prompt = document.getElementById('input-prompt').value.trim();
+            const correct = document.getElementById('input-correct').value.trim();
+            const wrong = document.getElementById('input-wrong').value.trim();
+
+            if (!prompt || !correct || !wrong) {
+                showToast('Thầy/Cô vui lòng nhập đầy đủ Câu hỏi, Đáp án đúng và Đáp án gây nhiễu!', 'error');
+                return;
+            }
+
+            if (idStr) {
+                // Cập nhật câu hỏi đang sửa
+                const id = Number(idStr);
+                const index = questionBank.findIndex(q => q.id === id);
+                if (index !== -1) {
+                    questionBank[index] = { id, topic, prompt, correct, wrong };
+                    showToast('Đã cập nhật câu hỏi thành công!', 'success');
+                }
+            } else {
+                // Thêm câu hỏi mới
+                const newId = Date.now();
+                questionBank.unshift({ id: newId, topic, prompt, correct, wrong });
+                showToast('Đã thêm câu hỏi mới vào chuyên đề r / d / gi!', 'success');
+            }
+
+            saveQuestionsToStorage();
+            resetQuestionForm();
+            renderTeacherTable();
+            updateHomeStats();
+        }
+
+        function editQuestion(id) {
+            const q = questionBank.find(item => item.id === id);
+            if (!q) return;
+
+            document.getElementById('edit-question-id').value = q.id;
+            document.getElementById('input-prompt').value = q.prompt;
+            document.getElementById('input-correct').value = q.correct;
+            document.getElementById('input-wrong').value = q.wrong;
+
+            document.getElementById('form-title').innerHTML = '<i class="fa-solid fa-pen-to-square mr-1"></i> Đang chỉnh sửa câu hỏi';
+            document.getElementById('btn-cancel-edit').classList.remove('hidden');
+        }
+
+        function deleteQuestion(id) {
+            questionBank = questionBank.filter(q => q.id !== id);
+            saveQuestionsToStorage();
+            renderTeacherTable();
+            updateHomeStats();
+            showToast('Đã xóa câu hỏi!', 'success');
+        }
+
+        function resetQuestionForm() {
+            document.getElementById('edit-question-id').value = '';
+            document.getElementById('input-prompt').value = '';
+            document.getElementById('input-correct').value = '';
+            document.getElementById('input-wrong').value = '';
+            document.getElementById('form-title').innerHTML = '<i class="fa-solid fa-plus-circle mr-1"></i> Thêm câu hỏi mới';
+            document.getElementById('btn-cancel-edit').classList.add('hidden');
+        }
+
+        function resetDefaultBank() {
+            questionBank = [...DEFAULT_QUESTIONS];
+            saveQuestionsToStorage();
+            renderTeacherTable();
+            updateHomeStats();
+            showToast('Đã khôi phục 41 câu hỏi mặc định của chuyên đề r / d / gi!', 'success');
+        }
+
+        // Khởi chạy ứng dụng khi tải trang xong
+        window.onload = function () {
+            loadQuestionsFromStorage();
+            updateHomeStats();
+        };
+    </script>
+</body>
+</html>
